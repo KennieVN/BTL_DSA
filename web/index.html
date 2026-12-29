@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tìm đường xe buýt</title>
+<meta name="claude:search" content="Bản demo web của ứng dụng tìm đường xe buýt viết bằng C++, biên dịch sang WebAssembly. Ba bản đồ nhỏ cạnh nhau cho xem BFS, Dijkstra và A* chạy từng bước, tô màu trạm theo trạng thái hàng đợi, có nút chạy, bước, reset và thanh tốc độ; tra cứu trạm bằng bảng băm, gợi ý tên bằng Trie và xem danh sách A-Z bằng cây AVL. Giao diện kiểu sơ đồ tuyến metro với các đường màu.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e1116);--ink:light-dark(#111,#eef0f3);--mut:light-dark(#5b6270,#9aa3b2);--line:light-dark(#e3e6ec,#262c36);--card:light-dark(#f6f7f9,#161b23);--red:#e6261f;--blue:#0a5cff;--amber:#ffb400;--green:#00a05a;--nen:light-dark(#d5d9e0,#2c333e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header{background:var(--blue);color:#fff}
+header h1{font-size:clamp(32px,4.5vw,48px);line-height:1.05;margin:0 0 8px;font-weight:800}
+header p{margin:0;max-width:70ch;opacity:.92}
+#trangthai{font-weight:600}
+.grid{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:24px;align-items:start}
+@media(max-width:820px){.grid{grid-template-columns:minmax(0,1fr)}}
+label{display:block;font-weight:600;margin:12px 0 4px}
+select,input[type=text]{width:100%;font:inherit;font-size:16px;min-height:44px;padding:8px 10px;border:2px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+select:focus-visible,input:focus-visible,button:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+button{font:inherit;font-weight:600;min-height:44px;padding:8px 16px;border:0;border-radius:8px;background:var(--ink);color:var(--bg);cursor:pointer}
+button.phu{background:var(--card);color:var(--ink);border:2px solid var(--line)}
+.hang{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.goiy{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.goiy button{min-height:36px;padding:4px 10px;font-weight:400;background:var(--card);color:var(--ink);border:1px solid var(--line)}
+.ban-do{background:var(--card);border-radius:14px;padding:8px;position:relative}
+svg{display:block;width:100%;height:auto}
+.chu{font-size:13px;color:var(--mut)}
+.kq{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px;margin-top:20px}
+.the{background:var(--card);border-radius:12px;padding:16px;border:3px solid transparent;cursor:pointer;text-align:left;color:var(--ink);font-weight:400;display:block;width:100%}
+.the[aria-pressed=true]{border-color:var(--c)}
+.the h3{margin:0 0 6px;font-size:17px;display:flex;align-items:center;gap:8px}
+.the h3 i{width:14px;height:14px;border-radius:50%;background:var(--c);flex:none}
+.so{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:8px}
+.so b{display:block;font-size:26px;line-height:1.1}
+.so span{font-size:13px;color:var(--mut)}
+ol.duong{margin:0;padding-left:20px;font-size:15px}
+ol.duong small{color:var(--mut)}
+.dk{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto minmax(0,220px);gap:12px;align-items:end;background:var(--card);border-radius:12px;padding:12px 16px}
+.dk label{margin-top:0}
+.nut{display:flex;gap:8px}
+#chay{background:var(--blue);color:#fff;min-width:110px}
+input[type=range]{flex:1;accent-color:var(--blue);min-height:44px}
+@media(max-width:900px){.dk{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+@media(max-width:480px){.dk{grid-template-columns:minmax(0,1fr)}}
+.ba{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px;margin-top:8px}
+.pn{background:var(--card);border-radius:12px;padding:14px;border:2px solid var(--line)}
+.pn h3{margin:0;font-size:20px;display:flex;justify-content:space-between;align-items:center}
+.pn h3 small{font-size:13px;font-weight:700;padding:2px 10px;border-radius:99px;background:var(--line);color:var(--mut)}
+.pn h3 small.xong{background:#00a05a;color:#fff}
+.pn p{margin:2px 0 6px;font-size:14px;color:var(--mut)}
+.pn svg{background:var(--bg);border-radius:8px}
+.tk3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px;text-align:center}
+.tk3 div{background:var(--bg);border-radius:8px;padding:6px}
+.tk3 b{display:block;font-size:24px;line-height:1.2}
+.tk3 span{font-size:13px;color:var(--mut)}
+.pn .dd{font-size:14px;margin:8px 0 0;color:var(--ink)}
+.chuthich{display:flex;flex-wrap:wrap;gap:6px 18px;margin:14px 0;font-size:14px}
+.chuthich i{display:inline-block;width:14px;height:14px;border-radius:50%;border:3px solid;vertical-align:-2px;margin-right:6px}
+.ketluan{background:var(--card);border-radius:12px;padding:14px 16px;border-left:6px solid #ff6a13}
+ul.kl{margin:6px 0 0;padding-left:20px}
+ul.kl li{margin:3px 0}
+h2{font-size:28px;line-height:1.1;margin:0 0 12px}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+.tabs button[aria-selected=false]{background:var(--card);color:var(--ink)}
+.panel{background:var(--card);border-radius:12px;padding:16px}
+pre{white-space:pre-wrap;font-family:ui-monospace,Consolas,"Courier New",monospace;margin:8px 0 0;font-size:14px;overflow-x:auto}
+.ds{columns:2 220px;margin:0;padding-left:20px}
+.loi{color:var(--red);font-weight:600}
+footer{border-top:1px solid var(--line)}
+code{overflow-wrap:anywhere}
+.chon{display:flex;gap:8px;flex-wrap:wrap;align-items:end}
+.chon>div{flex:1 1 180px}
+.chon label{margin-top:0}
+table.bang{border-collapse:collapse;width:100%;font-size:15px;margin-top:10px}
+.bang th,.bang td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line)}
+.bang th{font-size:13px;color:var(--mut);font-weight:600}
+.bang td.s,.bang th.s{text-align:right;font-variant-numeric:tabular-nums}
+.cuon{max-height:430px;overflow:auto;margin-top:4px}
+.tom{margin:10px 0 0;font-size:15px}
+.tom b{font-weight:700}
+.nhanh{margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}
+.hai{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:16px;margin-top:12px}
+.bd{background:var(--bg);border-radius:10px;padding:12px;position:relative}
+.bd h4{margin:0 0 2px;font-size:15px}
+.bd .chu{margin:0}
+.bd svg text{font-family:inherit}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;padding:6px 9px;border-radius:6px;white-space:nowrap;display:none;z-index:2}
+.cl{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mut);margin-top:10px}
+.cl span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.cl svg{flex:none;width:14px;height:14px}
+details{margin-top:12px}
+summary{cursor:pointer;font-weight:600;font-size:15px}
+.dat{color:var(--green);font-weight:700}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+<h1>Tìm đường xe buýt</h1>
+<p>Mọi kết quả trên trang này do chính code C++ của nhóm tính ra (BFS, Dijkstra, A*, đường dự phòng, bảng băm, Trie, AVL, sắp xếp, tìm nhị phân, thực nghiệm), biên dịch sang WebAssembly. Trang chỉ vẽ lại. <span id="trangthai">Đang nạp...</span></p>
+</div></header>
+
+<main class="band"><div class="wrap">
+<h2>Xem thuật toán chạy từng bước</h2>
+<p class="chu" style="margin-top:-6px">Ba thuật toán của nhóm cùng tìm đường trên một mạng trạm, mỗi nhịp là một trạm được lấy ra khỏi hàng đợi.</p>
+<div class="dk">
+  <div><label for="di">Trạm đi</label><select id="di"></select></div>
+  <div><label for="den">Trạm đến</label><select id="den"></select></div>
+  <div class="nut"><button id="chay">Chạy</button><button id="buoc" class="phu">Bước</button><button id="reset" class="phu" aria-label="Chạy lại từ đầu">Reset</button></div>
+  <div class="tocdo"><label for="td">Tốc độ</label><div class="hang" style="margin:0;align-items:center"><span class="chu">Chậm</span><input type="range" id="td" min="1" max="10" value="6"><span class="chu">Nhanh</span></div></div>
+</div>
+<p class="chu" id="mota"></p>
+<div class="ba" id="ba"></div>
+<div class="chuthich">
+  <span><i style="background:var(--card);border-color:var(--nen)"></i>Chưa chạm tới</span>
+  <span><i style="background:#cfe0ff;border-color:#0a5cff"></i>Trong hàng đợi</span>
+  <span><i style="background:#0a5cff;border-color:#0a5cff"></i>Đã duyệt xong</span>
+  <span><i style="background:#ff6a13;border-color:#ff6a13"></i>Đang duyệt / trên đường đi</span>
+</div>
+<div class="ketluan" id="ketluan"></div>
+</div></main>
+
+<section class="band" style="border-top:1px solid var(--line)"><div class="wrap">
+<h2>Cấu trúc dữ liệu tra cứu</h2>
+<div class="tabs" role="tablist" id="tabs">
+  <button role="tab" aria-selected="true" data-t="tc">Tra cứu trạm (bảng băm)</button>
+  <button role="tab" aria-selected="false" data-t="gy">Gợi ý tên (Trie)</button>
+  <button role="tab" aria-selected="false" data-t="az">Danh sách A-Z (AVL)</button>
+  <button role="tab" aria-selected="false" data-t="tk">Thống kê bảng băm</button>
+  <button role="tab" aria-selected="false" data-t="ds">Danh sách trạm</button>
+  <button role="tab" aria-selected="false" data-t="tn">Thực nghiệm</button>
+  <button role="tab" aria-selected="false" data-t="csv">Nạp CSV khác</button>
+</div>
+<div class="panel" id="p-tc">
+  <div class="hang" style="margin-top:0">
+    <select id="kieu" style="width:auto"><option value="1">Theo mã trạm</option><option value="2">Theo tên trạm</option><option value="3">Các tuyến đi qua trạm</option></select>
+    <input type="text" id="nhap" placeholder="VD: T05, linh dam, Bến xe Mỹ Đình" style="flex:1 1 220px;width:auto">
+    <button id="tracuu">Tra cứu</button>
+  </div>
+  <pre id="kqtc"></pre>
+</div>
+<div class="panel" id="p-gy" hidden>
+  <label for="goiy" style="margin-top:0">Gõ một phần tên trạm (có dấu hay không đều được). Bấm gợi ý để chọn làm trạm đi, bấm lần nữa để chọn trạm đến.</label>
+  <input type="text" id="goiy" placeholder="VD: ben xe, my dinh, đh" autocomplete="off">
+  <div class="goiy" id="dsgoiy"></div>
+</div>
+<div class="panel" id="p-az" hidden><ol class="ds" id="dsaz"></ol></div>
+<div class="panel" id="p-tk" hidden><pre id="tk"></pre></div>
+<div class="panel" id="p-ds" hidden>
+  <div class="chon">
+    <div><label for="sxloai">Sắp xếp</label><select id="sxloai">
+      <option value="t0">Trạm theo mã</option><option value="t1">Trạm theo tên A-Z</option>
+      <option value="t2">Trạm theo số tuyến đi qua</option><option value="t3">Trạm theo số trạm kề</option>
+      <option value="u0">Tuyến theo số trạm</option><option value="u1">Tuyến theo tổng số phút</option>
+      <option value="d0">Đường đi từ một trạm, theo số phút</option><option value="d1">Đường đi từ một trạm, theo số chặng</option>
+    </select></div>
+    <div id="sxdiw" hidden><label for="sxdi">Trạm đi</label><select id="sxdi"></select></div>
+    <div><label for="sxtt">Thuật toán</label><select id="sxtt"><option value="0">Merge sort</option><option value="1" selected>Quick sort</option><option value="2">Heap sort</option></select></div>
+  </div>
+  <p class="tom" id="sxtom"></p>
+  <div class="cuon"><table class="bang" id="sxbang"></table></div>
+  <div class="nhanh">
+    <label for="tnp" style="margin-top:0">Tìm trạm bằng tìm kiếm nhị phân (gõ mã hoặc tên)</label>
+    <div class="hang" style="margin-top:0"><input type="text" id="tnp" placeholder="VD: T21, linh dam" style="flex:1 1 220px;width:auto"><button id="tnpb">Tìm</button></div>
+    <p class="tom" id="tnpkq"></p>
+  </div>
+</div>
+<div class="panel" id="p-tn" hidden>
+  <div class="chon">
+    <div><label for="tnloai">Thực nghiệm</label><select id="tnloai">
+      <option value="sx">Thời gian 3 thuật toán sắp xếp</option><option value="td">BFS, Dijkstra, A* trên đồ thị lớn dần</option>
+      <option value="tk">Tìm tuần tự, nhị phân, bảng băm</option><option value="kt">Kiểm thử hàng loạt</option>
+    </select></div>
+    <div id="tnkieuw"><label for="tnkieu">Dữ liệu</label><select id="tnkieu"><option value="0">Ngẫu nhiên</option><option value="1">Đã sắp sẵn</option><option value="2">Sắp ngược</option></select></div>
+    <div style="flex:0 0 auto"><button id="tnchay">Chạy</button></div>
+  </div>
+  <p class="chu" id="tnmota" style="margin:10px 0 0"></p>
+  <div id="tnkq"></div>
+</div>
+<div class="panel" id="p-csv" hidden>
+  <p style="margin-top:0">Chọn 3 file mới (cùng định dạng với bản console). Code C++ đọc lại bằng <code>docDoThi</code> như lúc chạy app.</p>
+  <label for="ftram">tram.csv</label><input type="file" id="ftram" accept=".csv">
+  <label for="fcanh">canh.csv</label><input type="file" id="fcanh" accept=".csv">
+  <label for="ftuyen">tuyen.csv</label><input type="file" id="ftuyen" accept=".csv">
+  <div class="hang"><button id="nap">Nạp dữ liệu</button></div>
+  <p id="kqnap"></p>
+</div>
+</div></section>
+
+<footer class="band"><div class="wrap chu">Dữ liệu mẫu: 30 trạm, 11 tuyến từ tram.csv, canh.csv, tuyen.csv của nhóm. Thứ tự duyệt của Dijkstra và A* được ghi lại từ chính heap HeapNho trong lúc code của nhóm chạy; của BFS lấy từ số trạm đã duyệt mà hàm bfs trả về. Bản đồ vẽ theo vĩ độ, kinh độ trong tram.csv; trạm quá xa (như Nội Bài) được kéo vào sát mép và nối bằng nét đứt; các trạm quá sát nhau được giãn ra một chút cho dễ nhìn.</div></footer>
+
+<script src="timduong.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const CAM = '#ff6a13', XANH = '#0a5cff', NHAT = '#cfe0ff';
+const TT = [
+  {k: 'bfs', ten: 'BFS', mo: 'Hàng đợi FIFO, chỉ đếm số trạm, bỏ qua số phút.'},
+  {k: 'dijkstra', ten: 'Dijkstra', mo: 'Heap ưu tiên theo quãng đường đã đi, lan đều mọi hướng.'},
+  {k: 'astar', ten: 'A*', mo: 'Heap ưu tiên theo quãng đường đã đi cộng ước lượng còn lại, nghiêng về đích.'}
+];
+let M, G, api, L, R = null, t = 0, hen = null, nhan = 0;
+
+function chieu() {
+  const T = G.tram, n = T.length;
+  const cx = T.reduce((s, t) => s + t.kinhdo, 0) / n, cy = T.reduce((s, t) => s + t.vido, 0) / n;
+  const kc = T.map(t => Math.hypot(t.kinhdo - cx, t.vido - cy));
+  const tv = [...kc].sort((a, b) => a - b)[Math.floor(n / 2)] || 1;
+  const xa = kc.map(k => k > 3.5 * tv);
+  const gan = T.filter((t, i) => !xa[i]);
+  const x0 = Math.min(...gan.map(t => t.kinhdo)), x1 = Math.max(...gan.map(t => t.kinhdo));
+  const y0 = Math.min(...gan.map(t => t.vido)), y1 = Math.max(...gan.map(t => t.vido));
+  const k = Math.cos(cy * Math.PI / 180);
+  const W = 1000, pad = 70, s = (W - 2 * pad) / (((x1 - x0) * k) || 1), H = Math.round(((y1 - y0) || 1) * s + 2 * pad + 60);
+  const P = T.map((t, i) => {
+    let x = pad + (t.kinhdo - x0) * k * s, y = H - pad - (t.vido - y0) * s;
+    if (xa[i]) { x = Math.max(pad / 2, Math.min(W - pad / 2, x)); y = Math.max(30, Math.min(H - 30, y)); }
+    return [x, y];
+  });
+  const MIN = 60;   // giãn các trạm quá sát nhau (chỉ để vẽ)
+  for (let lap = 0; lap < 100; lap++) {
+    let doi = false;
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+      let dx = P[j][0] - P[i][0], dy = P[j][1] - P[i][1], d = Math.hypot(dx, dy);
+      if (d >= MIN) continue;
+      if (d < 0.01) { dx = 1; dy = 0; d = 1; }
+      const m = (MIN - d) / 2 + 0.5;
+      P[i][0] -= dx / d * m; P[i][1] -= dy / d * m; P[j][0] += dx / d * m; P[j][1] += dy / d * m; doi = true;
+    }
+    if (!doi) break;
+  }
+  P.forEach(q => { q[0] = Math.max(24, Math.min(W - 24, q[0])); q[1] = Math.max(24, Math.min(H - 24, q[1])); });
+  return {W, H, xa, p: P};
+}
+
+function napDoThi() {
+  G = JSON.parse(api.doThi());
+  L = chieu();
+  const opt = G.tram.map((t, i) => `<option value="${i}">${esc(t.ma)} · ${esc(t.ten)}</option>`).join('');
+  $('di').innerHTML = opt; $('den').innerHTML = opt;
+  const tim = ma => Math.max(0, G.tram.findIndex(t => t.ma === ma));
+  $('di').value = G.tram.length > 20 ? tim('T21') : 0;
+  $('den').value = G.tram.length > 20 ? tim('T01') : G.tram.length - 1;
+  $('dsaz').innerHTML = JSON.parse(api.dsAZ()).map(i => `<li>${esc(G.tram[i].ma)} · ${esc(G.tram[i].ten)}</li>`).join('');
+  $('tk').textContent = api.thongKe();
+  $('sxdi').innerHTML = opt; danhSach();
+  $('trangthai').textContent = `Đã nạp ${G.tram.length} trạm, ${G.canh.length} đoạn đường, ${G.tuyen.length} tuyến.`;
+  $('ba').innerHTML = TT.map((a, k) => `<section class="pn"><h3>${a.ten}<small id="nh${k}">sẵn sàng</small></h3><p>${a.mo}</p>
+    <svg id="m${k}" viewBox="0 0 ${L.W} ${L.H}" role="img" aria-label="Bản đồ ${a.ten}"></svg>
+    <div class="tk3"><div><b id="d${k}">0</b><span>trạm đã duyệt</span></div><div><b id="p${k}">–</b><span>phút</span></div><div><b id="s${k}">–</b><span>số trạm</span></div></div>
+    <p class="dd" id="dd${k}"></p></section>`).join('');
+}
+
+function tinh() {
+  dung();
+  const bd = +$('di').value, dich = +$('den').value;
+  R = JSON.parse(api.buoc(bd, dich)); R.bd = bd; R.dich = dich; t = 0;
+  $('mota').textContent = `${G.tram[bd].ten} → ${G.tram[dich].ten}. Bấm trạm trên bản đồ để đổi điểm đi, bấm tiếp để đổi điểm đến.`;
+  ve();
+}
+
+const dai = () => Math.max(...TT.map(a => R[a.k].buoc.length));
+
+function trangThai(x) {   // tình trạng sau t bước của một thuật toán
+  const n = Math.min(t, x.buoc.length), duyet = new Set(), cho = new Set([R.bd]), cha = {};
+  for (let i = 0; i < n; i++) {
+    const b = x.buoc[i];
+    duyet.add(b.u); cho.delete(b.u);
+    b.them.forEach(v => { cho.add(v); cha[v] = b.u; });
+  }
+  const xong = n === x.buoc.length, cur = n ? x.buoc[n - 1].u : -1;
+  let duong = [];
+  if (xong && x.kq.co) duong = x.kq.duong;
+  else if (cur >= 0) { for (let v = cur; v !== undefined; v = cha[v]) duong.unshift(v); }
+  return {n, duyet, cho, cha, xong, cur, duong};
+}
+
+function veMot(k) {
+  const x = R[TT[k].k], st = trangThai(x), {W, H, xa, p} = L;
+  const tren = new Set(st.duong), ln = (a, b, at) => `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke-linecap="round" ${at}/>`;
+  let s = G.canh.map(c => ln(p[c.u], p[c.v], `stroke="var(--nen)" stroke-width="5" ${xa[c.u] || xa[c.v] ? 'stroke-dasharray="14 12"' : ''}`)).join('');
+  s += Object.entries(st.cha).map(([v, u]) => ln(p[u], p[+v], `stroke="${XANH}" stroke-width="7" opacity=".55"`)).join('');
+  s += st.duong.slice(1).map((v, i) => ln(p[st.duong[i]], p[v], `stroke="${CAM}" stroke-width="13"`)).join('');
+  s += G.tram.map((tr, i) => {
+    const [x0, y0] = p[i], dau = i === R.bd || i === R.dich;
+    let f = 'var(--card)', v = 'var(--nen)';
+    if (st.cho.has(i)) { f = NHAT; v = XANH; }
+    if (st.duyet.has(i)) { f = XANH; v = XANH; }
+    if (tren.has(i) && (st.xong || i === st.cur)) { f = CAM; v = CAM; }
+    if (tren.has(i) && !st.xong && i !== st.cur) { v = CAM; }
+    const r = dau ? 20 : 14;
+    return `<g data-i="${i}" style="cursor:pointer"><title>${esc(tr.ma)} · ${esc(tr.ten)}</title><circle cx="${x0}" cy="${y0}" r="30" fill="transparent"/><circle cx="${x0}" cy="${y0}" r="${r}" fill="${f}" stroke="${dau ? 'var(--ink)' : v}" stroke-width="${dau ? 6 : 5}"/></g>`;
+  }).join('');
+  // nhãn: điểm đi, điểm đến, trạm đang duyệt, và cả đường đi khi xong
+  const can = [R.bd, R.dich, ...(st.xong ? st.duong : [st.cur])].filter((v, i, a) => v >= 0 && a.indexOf(v) === i);
+  const hop = [];
+  for (const i of can) {
+    const tn = G.tram[i].ten, w = tn.length * 19 + 10, h = 40, [x0, y0] = p[i];
+    const thu = [[x0 + 28, y0 - h / 2, 'start'], [x0 - 28 - w, y0 - h / 2, 'end'], [x0 - w / 2, y0 - 30 - h, 'middle'], [x0 - w / 2, y0 + 30, 'middle']];
+    const vua = ([bx, by]) => bx >= 2 && bx + w <= W - 2 && by >= 2 && by + h <= H - 2 && !hop.some(o => bx < o[0] + o[2] && bx + w > o[0] && by < o[1] + o[3] && by + h > o[1]);
+    const trong = ([bx, by]) => p.some((q, j) => j !== i && q[0] > bx - 16 && q[0] < bx + w + 16 && q[1] > by - 16 && q[1] < by + h + 16);
+    const c = thu.find(b => vua(b) && !trong(b)) || thu.find(vua);
+    if (!c) continue;
+    hop.push([c[0], c[1], w, h]);
+    const tx = c[2] === 'start' ? c[0] : c[2] === 'end' ? c[0] + w : c[0] + w / 2;
+    s += `<text x="${tx}" y="${c[1] + 30}" text-anchor="${c[2]}" font-size="34" font-weight="${i === R.bd || i === R.dich ? 800 : 600}" fill="var(--ink)" stroke="var(--bg)" stroke-width="9" paint-order="stroke" pointer-events="none">${esc(tn)}</text>`;
+  }
+  $('m' + k).innerHTML = s;
+  $('d' + k).textContent = st.n;
+  $('p' + k).textContent = st.xong && x.kq.co ? +x.kq.phut.toFixed(2) : '–';
+  $('s' + k).textContent = st.xong && x.kq.co ? x.kq.duong.length : '–';
+  const nh = $('nh' + k);
+  nh.textContent = st.xong ? 'xong' : st.n ? 'đang chạy' : 'sẵn sàng'; nh.className = st.xong ? 'xong' : '';
+  $('dd' + k).textContent = st.xong ? (x.kq.co ? x.kq.duong.map(v => G.tram[v].ten).join(' → ') : 'Không có đường đi') : '';
+  return st.xong;
+}
+
+function ketLuan() {
+  const A = TT.map(a => ({ten: a.ten, ...R[a.k].kq}));
+  if (!A.every(a => a.co)) { $('ketluan').innerHTML = '<b>Kết quả:</b> không có đường đi giữa hai trạm này.'; return; }
+  const f = x => +x.toFixed(2), [b, d, a] = A, k2 = R.duPhong;
+  const it = Math.min(...A.map(x => x.duyet)), ai = A.filter(x => x.duyet === it).map(x => x.ten).join(' và ');
+  const dong = [];
+  dong.push(`<b>Số trạm đã duyệt:</b> ${A.map(x => esc(x.ten) + ' ' + x.duyet).join(' · ')}. Ít nhất: ${esc(ai)}.`);
+  dong.push(`<b>Đường nhanh nhất:</b> ${f(d.phut)} phút, ${d.soChang} chặng (Dijkstra${a.phut <= d.phut + 1e-9 ? ' và A*' : ''}).`);
+  dong.push(b.phut > d.phut + 1e-9
+    ? `<b>BFS:</b> ${f(b.phut)} phút, ${b.soChang} chặng. Ít chặng nhất nhưng chậm hơn ${f(b.phut - d.phut)} phút, vì BFS chỉ đếm số chặng, không xét số phút.`
+    : `<b>BFS:</b> ${f(b.phut)} phút, ${b.soChang} chặng. Lần này trùng với đường nhanh nhất.`);
+  if (a.phut > d.phut + 1e-9) dong.push(`<b>A*:</b> ${f(a.phut)} phút, chậm hơn Dijkstra vì hàm ước lượng đánh giá quá cao.`);
+  dong.push(k2.co ? `<b>Đường dự phòng:</b> ${f(k2.phut)} phút, ${k2.soChang} chặng (nhanh thứ hai, khác đường nhanh nhất ít nhất một đoạn).` : '<b>Đường dự phòng:</b> không có.');
+  $('ketluan').innerHTML = '<b>Kết quả</b><ul class="kl">' + dong.map(x => `<li>${x}</li>`).join('') + '</ul>';
+}
+
+function ve() {
+  const xong = [0, 1, 2].map(veMot).every(Boolean);
+  if (xong) { ketLuan(); dung(); } else $('ketluan').innerHTML = '<b>Kết quả:</b> hiện khi cả ba thuật toán chạy xong.';
+  return xong;
+}
+
+function dung() { clearTimeout(hen); hen = null; $('chay').textContent = 'Chạy'; }
+function nhip() { if (t < dai()) { t++; if (!ve()) hen = setTimeout(nhip, 1350 - 125 * $('td').value); } }
+$('chay').onclick = () => {
+  if (hen) { dung(); return; }
+  if (t >= dai()) { t = 0; ve(); }
+  $('chay').textContent = 'Tạm dừng'; hen = setTimeout(nhip, 150);
+};
+$('buoc').onclick = () => { dung(); if (t < dai()) { t++; ve(); } };
+$('reset').onclick = () => { dung(); t = 0; ve(); };
+$('di').onchange = tinh; $('den').onchange = tinh;
+function chonTram(i) { if (nhan % 2 === 0) $('di').value = i; else $('den').value = i; nhan++; tinh(); }
+$('ba').onclick = e => { const g = e.target.closest('g[data-i]'); if (g) chonTram(+g.dataset.i); };
+
+function goiY() {
+  const q = $('goiy').value.trim(), ds = q ? JSON.parse(api.goiY(q)) : [];
+  $('dsgoiy').innerHTML = q && !ds.length ? '<span class="chu">Không có trạm nào khớp</span>' : ds.map(i => `<button data-i="${i}">${esc(G.tram[i].ten)}</button>`).join('');
+}
+$('goiy').oninput = goiY;
+$('dsgoiy').onclick = e => { const b = e.target.closest('button'); if (b) { chonTram(+b.dataset.i); window.scrollTo({top: 0, behavior: 'smooth'}); } };
+
+function traCuu() {
+  const v = $('nhap').value.trim(), r = JSON.parse(api.traCuu(+$('kieu').value, v));
+  let s = r.timThay ? `Mã: ${r.ma} | Tên: ${r.ten}\nSố bước duyệt chuỗi: ${r.buoc}` : `Không tìm thấy "${v}"`;
+  if (r.vanBan !== undefined && r.timThay) s += '\n\n' + r.vanBan;
+  $('kqtc').textContent = s;
+}
+$('tracuu').onclick = traCuu;
+$('nhap').onkeydown = e => { if (e.key === 'Enter') traCuu(); };
+
+async function nap() {
+  const f = ['ftram', 'fcanh', 'ftuyen'].map(id => $(id).files[0]);
+  if (f.some(x => !x)) { $('kqnap').innerHTML = '<span class="loi">Cần chọn đủ 3 file.</span>'; return; }
+  const ten = ['tram.csv', 'canh.csv', 'tuyen.csv'];
+  for (let i = 0; i < 3; i++) M.FS.writeFile(ten[i], new Uint8Array(await f[i].arrayBuffer()));
+  try {
+    if (!api.nap()) throw new Error('docDoThi trả về false');
+    napDoThi(); tinh(); $('kqnap').textContent = $('trangthai').textContent;
+  } catch (e) { $('kqnap').innerHTML = '<span class="loi">Lỗi khi đọc file: ' + esc(e.message || e) + '</span>'; }
+}
+$('nap').onclick = nap;
+// ==================== PHẦN TV5: danh sách trạm (sắp xếp, nhị phân) và thực nghiệm ====================
+const MAU = ['light-dark(#0a5cff,#4d8dff)', 'light-dark(#ff6a13,#f06a1f)', 'light-dark(#00a05a,#14a865)'];
+const DAU = ['circle', 'square', 'diamond'];   // mỗi đường một kiểu điểm, không chỉ phân biệt bằng màu
+const so = (x, k = 2) => (+x).toLocaleString('vi-VN', {maximumFractionDigits: k});
+const TTSX = ['Merge sort', 'Quick sort', 'Heap sort'];
+
+function danhSach() {
+  const loai = $('sxloai').value, tc = +loai[1], tt = +$('sxtt').value;
+  $('sxdiw').hidden = loai[0] !== 'd';
+  let r, dau, dong;
+  if (loai[0] === 't') {
+    r = JSON.parse(api.sapTram(tc, tt));
+    dau = '<tr><th>#</th><th>Mã</th><th>Tên trạm</th><th class="s">Số tuyến đi qua</th><th class="s">Số trạm kề</th></tr>';
+    dong = r.ds.map((x, k) => `<tr><td>${k + 1}</td><td>${esc(G.tram[x.i].ma)}</td><td>${esc(G.tram[x.i].ten)}</td><td class="s">${x.soTuyen}</td><td class="s">${x.soKe}</td></tr>`);
+  } else if (loai[0] === 'u') {
+    r = JSON.parse(api.sapTuyen(tc, tt));
+    dau = '<tr><th>#</th><th>Tuyến</th><th class="s">Số trạm</th><th class="s">Tổng phút</th><th>Đi qua</th></tr>';
+    dong = r.ds.map((x, k) => `<tr><td>${k + 1}</td><td>${esc(x.ma)}</td><td class="s">${x.soTram}</td><td class="s">${so(x.phut, 1)}</td><td class="chu">${x.tram.map(v => esc(G.tram[v].ten)).join(' → ')}</td></tr>`);
+  } else {
+    r = JSON.parse(api.sapDuong(+$('sxdi').value, tc, tt));
+    dau = '<tr><th>#</th><th>Đến trạm</th><th class="s">Số phút</th><th class="s">Số chặng</th></tr>';
+    dong = r.ds.map((x, k) => `<tr><td>${k + 1}</td><td>${esc(G.tram[x.den].ma)} · ${esc(G.tram[x.den].ten)}</td><td class="s">${so(x.phut, 1)}</td><td class="s">${x.soChang}</td></tr>`);
+  }
+  $('sxtom').innerHTML = `<b>${TTSX[tt]}</b> sắp ${r.ds.length} phần tử, ${so(r.ss)} lần so sánh, ${so(r.gan)} phép gán.` +
+    (loai[0] === 'd' ? ' Mỗi đường là đường nhanh nhất do Dijkstra của nhóm tìm ra.' : '');
+  $('sxbang').innerHTML = '<thead>' + dau + '</thead><tbody>' + dong.join('') + '</tbody>';
+}
+['sxloai', 'sxtt', 'sxdi'].forEach(id => $(id).onchange = danhSach);
+
+function timNP() {
+  const v = $('tnp').value.trim(); if (!v) return;
+  const r = JSON.parse(api.tim(v)), t = i => i >= 0 ? `${esc(G.tram[i].ma)} · ${esc(G.tram[i].ten)}` : 'không tìm thấy';
+  $('tnpkq').innerHTML = `Nhị phân: <b>${t(r.np.i)}</b>, ${r.np.buoc} lần so sánh.<br>Bảng băm (TV3): <b>${t(r.bam.i)}</b>, ${r.bam.buoc} bước duyệt chuỗi.<br>` +
+    `<span class="chu">Nhị phân cần khoảng log₂(${r.n}) ≈ ${so(Math.log2(r.n), 1)} lần so sánh mỗi khóa (thử mã trước, không thấy mới thử tên). Bảng băm trung bình khoảng 1 bước.</span>`;
+}
+$('tnpb').onclick = timNP;
+$('tnp').onkeydown = e => { if (e.key === 'Enter') timNP(); };
+
+// Biểu đồ đường: xs, ds = [{ten, ys}], logY: trục y thang log
+function bieuDo(tieuDe, phu, xs, ds, logY, donVi) {
+  const W = 520, H = 290, l = 72, r = 96, t = 14, b = 40, w = W - l - r, h = H - t - b;
+  const tat = ds.flatMap(d => d.ys).filter(v => v > 0);
+  let y0 = 0, y1 = Math.max(...tat), ticks;
+  if (logY) {
+    y0 = Math.pow(10, Math.floor(Math.log10(Math.min(...tat)))); y1 = Math.pow(10, Math.ceil(Math.log10(y1)));
+    ticks = []; for (let v = y0; v <= y1 * 1.001; v *= 10) ticks.push(v);
+  } else {
+    const st = Math.pow(10, Math.floor(Math.log10(y1 / 4))), m = [1, 2, 2.5, 5, 10].find(k => y1 / (k * st) <= 5) * st;
+    y1 = Math.ceil(y1 / m) * m; ticks = []; for (let v = 0; v <= y1 + 1e-9; v += m) ticks.push(v);
+  }
+  const lx = v => logY ? Math.log10(v) : v, X = v => l + (lx(v) - lx(xs[0])) / (lx(xs[xs.length - 1]) - lx(xs[0])) * w;
+  const Y = v => logY ? t + h - (Math.log10(Math.max(v, y0)) - Math.log10(y0)) / (Math.log10(y1) - Math.log10(y0)) * h : t + h - v / y1 * h;
+  let s = ticks.map(v => `<line x1="${l}" x2="${l + w}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${l - 8}" y="${Y(v) + 4}" text-anchor="end" font-size="12" fill="var(--mut)">${so(v, 2)}</text>`).join('');
+  s += `<line x1="${l}" x2="${l + w}" y1="${t + h}" y2="${t + h}" stroke="var(--mut)"/>`;
+  let truoc = -1e9;
+  s += xs.filter(x => { if (X(x) - truoc < 30) return false; truoc = X(x); return true; }).map(x => `<text x="${X(x)}" y="${t + h + 18}" text-anchor="middle" font-size="12" fill="var(--mut)">${x >= 1000 ? so(x / 1000, 1) + 'k' : x}</text>`).join('');
+  s += `<text x="${l + w / 2}" y="${H - 4}" text-anchor="middle" font-size="12" fill="var(--mut)">n (số phần tử)</text>`;
+  const diem = (k, x, y) => DAU[k] === 'circle' ? `<circle cx="${x}" cy="${y}" r="4.5"/>` : DAU[k] === 'square' ? `<rect x="${x - 4}" y="${y - 4}" width="8" height="8" rx="1"/>` : `<path d="M${x} ${y - 5.5}L${x + 5.5} ${y}L${x} ${y + 5.5}L${x - 5.5} ${y}Z"/>`;
+  s += ds.map((d, k) => `<g fill="${MAU[k]}" stroke="var(--bg)" stroke-width="2"><polyline points="${d.ys.map((v, i) => X(xs[i]) + ',' + Y(v)).join(' ')}" fill="none" stroke="${MAU[k]}" stroke-width="2" stroke-linejoin="round"/>${d.ys.map((v, i) => diem(k, X(xs[i]), Y(v))).join('')}</g>`).join('');
+  // nhãn cuối đường, giãn ra nếu trùng nhau
+  const nh = ds.map((d, k) => ({k, y: Y(d.ys[d.ys.length - 1]), ten: d.ten})).sort((a, c) => a.y - c.y);
+  for (let i = 1; i < nh.length; i++) if (nh[i].y - nh[i - 1].y < 15) nh[i].y = nh[i - 1].y + 15;
+  s += nh.map(o => `<text x="${l + w + 10}" y="${o.y + 4}" font-size="13" font-weight="600" fill="var(--ink)">${esc(o.ten)}</text>`).join('');
+  s += `<line class="tr" x1="0" x2="0" y1="${t}" y2="${t + h}" stroke="var(--mut)" stroke-dasharray="3 3" visibility="hidden"/>`;
+  const id = 'bd' + Math.random().toString(36).slice(2);
+  setTimeout(() => {   // lớp rê chuột: đường dóng + chú thích số liệu
+    const sv = document.getElementById(id); if (!sv) return;
+    const tip = sv.parentNode.querySelector('.tip'), tr = sv.querySelector('.tr');
+    sv.onmousemove = e => {
+      const bx = sv.getBoundingClientRect(), mx = (e.clientX - bx.left) / bx.width * W;
+      let i = 0; xs.forEach((x, j) => { if (Math.abs(X(x) - mx) < Math.abs(X(xs[i]) - mx)) i = j; });
+      tr.setAttribute('x1', X(xs[i])); tr.setAttribute('x2', X(xs[i])); tr.setAttribute('visibility', 'visible');
+      tip.innerHTML = `<b>n = ${so(xs[i])}</b><br>` + ds.map(d => `${esc(d.ten)}: ${so(d.ys[i])} ${donVi}`).join('<br>');
+      tip.style.display = 'block';
+      const px = X(xs[i]) / W * bx.width;
+      tip.style.left = (px > bx.width / 2 ? px - tip.offsetWidth - 8 : px + 20) + 'px'; tip.style.top = '40px';
+    };
+    sv.onmouseleave = () => { tip.style.display = 'none'; tr.setAttribute('visibility', 'hidden'); };
+  });
+  return `<div class="bd"><h4>${tieuDe}</h4><p class="chu">${phu}</p><svg id="${id}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(tieuDe)}">${s}</svg><div class="tip"></div></div>`;
+}
+
+const kl = ds => '<div class="tom"><b>Kết luận</b><ul class="kl">' + ds.map(x => `<li>${x}</li>`).join('') + '</ul></div>';
+function chuGiai(ten) { return '<div class="cl">' + ten.map((t, k) => `<span><svg width="14" height="14" viewBox="-7 -7 14 14" fill="${MAU[k]}">${k === 0 ? '<circle r="5"/>' : k === 1 ? '<rect x="-4.5" y="-4.5" width="9" height="9" rx="1"/>' : '<path d="M0 -6L6 0L0 6L-6 0Z"/>'}</svg>${esc(t)}</span>`).join('') + '</div>'; }
+
+function bangSo(dau, hang) {
+  return `<details><summary>Bảng số liệu</summary><div class="cuon"><table class="bang"><thead><tr>${dau.map((d, i) => `<th${i ? ' class="s"' : ''}>${d}</th>`).join('')}</tr></thead><tbody>${hang.map(r => '<tr>' + r.map((c, i) => `<td${i ? ' class="s"' : ''}>${c}</td>`).join('') + '</tr>').join('')}</tbody></table></div></details>`;
+}
+
+const MOTA = {
+  sx: 'Sắp mảng số thực ngẫu nhiên có n phần tử bằng 3 thuật toán tự cài trong tv5.h, đối chiếu kết quả với std::sort. Thời gian đo ngay trên trình duyệt này.',
+  td: 'Sinh mạng n trạm dạng lưới (luôn liên thông), chọn 200 cặp đi - đến ngẫu nhiên, chạy đúng hàm bfs, dijkstra, astar của nhóm.',
+  tk: 'n trạm, tra 2000 mã ngẫu nhiên bằng 3 cách: duyệt tuần tự, tìm nhị phân trên mảng đã sắp (TV5), bảng băm của TV3.',
+  kt: 'Chạy mọi cặp trạm trong dữ liệu thật qua BFS, Dijkstra, A*, đường dự phòng và kiểm tra: đường hợp lệ, số phút khớp, BFS ít chặng nhất, A* bằng Dijkstra; thêm 300 mảng thử cho 3 thuật toán sắp xếp và tra mọi trạm bằng nhị phân so với bảng băm.'
+};
+function moTaTN() { const k = $('tnloai').value; $('tnmota').textContent = MOTA[k]; $('tnkieuw').hidden = k !== 'sx'; }
+$('tnloai').onchange = () => { moTaTN(); $('tnkq').innerHTML = ''; };
+
+function chayTN() {
+  const k = $('tnloai').value;
+  $('tnkq').innerHTML = '<p class="tom">Đang chạy...</p>'; $('tnchay').disabled = true;
+  setTimeout(() => {
+    let s = '';
+    if (k === 'sx') {
+      const d = JSON.parse(api.tnSapXep(+$('tnkieu').value)), xs = d.map(r => r.n), c = d[d.length - 1];
+      const nhanh = [0, 1, 2].reduce((a, i) => c.y[i] < c.y[a] ? i : a, 0);
+      s = chuGiai(TTSX) + '<div class="hai">' +
+        bieuDo('Thời gian sắp xếp', 'mili giây, trung bình nhiều lần chạy', xs, TTSX.map((t, i) => ({ten: t, ys: d.map(r => r.y[i])})), false, 'ms') +
+        bieuDo('Số lần so sánh', 'đếm trong lúc sắp, không phụ thuộc máy', xs, TTSX.map((t, i) => ({ten: t, ys: d.map(r => r.ss[i])})), false, 'lần') + '</div>' +
+        kl([`Với ${so(c.n)} phần tử, <b>${TTSX[nhanh]}</b> nhanh nhất (${so(c.y[nhanh])} ms).`, 'Cả ba đều tăng gần như n log n.', 'Heap sort so sánh và gán nhiều nhất nên chậm nhất, bù lại không tốn bộ nhớ phụ.', 'Merge sort so sánh ít nhất nhưng tốn mảng phụ và nhiều phép gán.', d.every(r => r.dung) ? '<span class="dat">Kết quả cả ba đều khớp std::sort.</span>' : '<span class="loi">Có kết quả sai!</span>']) +
+        bangSo(['n', 'Merge (ms)', 'Quick (ms)', 'Heap (ms)', 'So sánh Merge', 'So sánh Quick', 'So sánh Heap', 'Gán Merge', 'Gán Quick', 'Gán Heap'], d.map(r => [so(r.n), ...r.y.map(v => so(v, 3)), ...r.ss.map(v => so(v)), ...r.gan.map(v => so(v))]));
+    } else if (k === 'td') {
+      const d = JSON.parse(api.tnTimDuong()), xs = d.map(r => r.n), T = ['BFS', 'Dijkstra', 'A*'], c = d[d.length - 1];
+      s = chuGiai(T) + '<div class="hai">' +
+        bieuDo('Số trạm đã duyệt', 'trung bình mỗi lần tìm', xs, T.map((t, i) => ({ten: t, ys: d.map(r => r.duyet[i])})), false, 'trạm') +
+        bieuDo('Thời gian mỗi lần tìm', 'micro giây, có dao động theo máy', xs, T.map((t, i) => ({ten: t, ys: d.map(r => r.y[i])})), false, 'µs') + '</div>' +
+        kl([`Với ${so(c.n)} trạm, <b>A*</b> chỉ duyệt ${so(c.duyet[2], 0)} trạm, khoảng ${so(c.duyet[2] / c.duyet[1] * 100, 0)}% so với Dijkstra (${so(c.duyet[1], 0)}), nhờ hàm ước lượng kéo về phía đích.`, 'Mỗi bước A* phải tính thêm khoảng cách chim bay, nên thời gian không giảm tương ứng.', '<b>BFS</b> nhanh nhất vì chỉ dùng hàng đợi thường, nhưng không đảm bảo ít phút nhất.', d.every(r => !r.sai) ? '<span class="dat">A* luôn ra cùng số phút với Dijkstra.</span>' : '<span class="loi">Có lần A* khác Dijkstra.</span>']) +
+        bangSo(['n trạm', 'Số đoạn', 'BFS (µs)', 'Dijkstra (µs)', 'A* (µs)', 'Duyệt BFS', 'Duyệt Dijkstra', 'Duyệt A*'], d.map(r => [so(r.n), so(r.canh), ...r.y.map(v => so(v, 1)), ...r.duyet.map(v => so(v, 1))]));
+    } else if (k === 'tk') {
+      const d = JSON.parse(api.tnTimKiem()), xs = d.map(r => r.n), T = ['Tuần tự', 'Nhị phân', 'Bảng băm'], c = d[d.length - 1];
+      s = chuGiai(T) + '<div class="hai">' +
+        bieuDo('Số bước mỗi lần tìm', 'cả hai trục thang log', xs, T.map((t, i) => ({ten: t, ys: d.map(r => r.buoc[i])})), true, 'bước') +
+        bieuDo('Thời gian mỗi lần tìm', 'nano giây, thang log', xs, T.map((t, i) => ({ten: t, ys: d.map(r => r.y[i])})), true, 'ns') + '</div>' +
+        kl([`Với ${so(c.n)} trạm, trung bình mỗi lần tìm:`, `<b>Tuần tự:</b> ${so(c.buoc[0], 0)} bước, tăng theo n.`, `<b>Nhị phân:</b> ${so(c.buoc[1], 1)} bước, tăng theo log n. Không cần bảng phụ, giữ được thứ tự.`, `<b>Bảng băm:</b> ${so(c.buoc[2], 1)} bước, gần như không đổi. Nhanh nhất khi chỉ cần tra đúng khóa.`]) +
+        bangSo(['n', 'Tuần tự (ns)', 'Nhị phân (ns)', 'Bảng băm (ns)', 'Bước tuần tự', 'Bước nhị phân', 'Bước bảng băm'], d.map(r => [so(r.n), ...r.y.map(v => so(v, 0)), ...r.buoc.map(v => so(v, 1))]));
+    } else {
+      const r = JSON.parse(api.kiemThu());
+      s = `<p class="tom" style="font-size:20px">${r.dat === r.soCa ? '<span class="dat">Đạt ' : '<span class="loi">Đạt '}${so(r.dat)}/${so(r.soCa)}</span> ca kiểm thử.</p>` +
+        (r.loi.length ? '<ul>' + r.loi.map(x => `<li>${esc(x)}</li>`).join('') + '</ul>' : '<p class="chu">Không có ca nào sai.</p>');
+    }
+    $('tnkq').innerHTML = s; $('tnchay').disabled = false;
+  }, 30);
+}
+$('tnchay').onclick = chayTN;
+
+$('tabs').onclick = e => { const b = e.target.closest('button'); if (!b) return;
+  document.querySelectorAll('#tabs button').forEach(x => { x.setAttribute('aria-selected', x === b); $('p-' + x.dataset.t).hidden = x !== b; }); };
+
+TaoModule().then(m => {
+  M = m;
+  const w = (n, r, a) => m.cwrap(n, r, a);
+  api = { nap: w('web_napDuLieu', 'number', []), doThi: w('web_doThi', 'string', []), buoc: w('web_buoc', 'string', ['number', 'number']),
+    traCuu: w('web_traCuu', 'string', ['number', 'string']), goiY: w('web_goiY', 'string', ['string']), dsAZ: w('web_dsAZ', 'string', []), thongKe: w('web_thongKeBam', 'string', []),
+    sapTram: w('web_tv5SapTram', 'string', ['number', 'number']), sapTuyen: w('web_tv5SapTuyen', 'string', ['number', 'number']),
+    sapDuong: w('web_tv5SapDuong', 'string', ['number', 'number', 'number']), tim: w('web_tv5Tim', 'string', ['string']),
+    tnSapXep: w('web_tv5TNSapXep', 'string', ['number']), tnTimDuong: w('web_tv5TNTimDuong', 'string', []),
+    tnTimKiem: w('web_tv5TNTimKiem', 'string', []), kiemThu: w('web_tv5KiemThu', 'string', []) };
+  if (!api.nap()) { $('trangthai').textContent = 'Không đọc được 3 file CSV.'; return; }
+  napDoThi(); tinh();
+  t = Math.floor(dai() / 2); ve();          // mở ra ở giữa chừng để thấy ngay trạng thái
+  $('nhap').value = 'ben xe my dinh'; $('kieu').value = '3'; traCuu();
+  moTaTN(); $('tnp').value = 'linh dam'; timNP();
+}).catch(e => { $('trangthai').textContent = 'Lỗi nạp WebAssembly: ' + e; });
+}
+</script>
+</body>
+</html>
