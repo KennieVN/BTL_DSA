@@ -132,6 +132,7 @@ int timNhiPhanTheoMa(const DoThi& g, const BangNhiPhan& b, const string& ma, int
     return timNhiPhan(b.theoMa, M, [&](int v) -> const string& { return g.tram[v].ma; }, soBuoc);
 }
 int timNhiPhanTheoTen(const DoThi& g, const BangNhiPhan& b, const string& ten, int& soBuoc) {
+    (void)g;
     return timNhiPhan(b.theoTen, chuanHoaTen(ten), [&](int v) -> const string& { return b.khoaTen[v]; }, soBuoc);
 }
 

@@ -1,0 +1,6 @@
+*.pdf
+*.pptx
+*.zip
+*.o
+*.tmp
+__pycache__/
